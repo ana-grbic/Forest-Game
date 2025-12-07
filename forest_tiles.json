@@ -1,0 +1,4 @@
+{
+  "0": {"walkable": true, "image": "assets/grass.png" },
+  "1": {"walkable": false, "image": "assets/water.png" }
+}
