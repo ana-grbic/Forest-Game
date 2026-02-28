@@ -32,114 +32,6 @@ class Camera:
         # clamp to map boundaries
         self.rect.x = max(0, min(self.rect.x, self.rect.width - self.screen_width))
         self.rect.y = max(0, min(self.rect.y, self.rect.height - self.screen_height))
-            
-class Player:
-    def __init__(self, x, y, speed=0.03 * TILE_SIZE):
-        image_path = os.path.join("assets", "player.png")
-        self.image = pygame.image.load(image_path).convert_alpha()
-        self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
-        
-        self.rect = self.image.get_rect(topleft=(x, y))
-        self.speed = speed
-        
-        # step accumulators
-        self.dx_acc = 0.0
-        self.dy_acc = 0.0
-        
-        self.inventory = Inventory()
-        
-        self.collision_rect = pygame.Rect(
-            self.rect.x + 24 * TILE_SIZE // 64,
-            self.rect.bottom - 8 * TILE_SIZE // 64,
-            14 * TILE_SIZE // 64,
-            8 * TILE_SIZE // 64
-        )
-
-    def handleInput(self):
-        keys = pygame.key.get_pressed()
-        dx, dy = 0, 0
-        if keys[pygame.K_a]:
-            dx = -self.speed
-        if keys[pygame.K_d]:
-            dx = self.speed
-        if keys[pygame.K_w]:
-            dy = -self.speed
-        if keys[pygame.K_s]:
-            dy = self.speed
-        return dx, dy
-
-    def move(self, dx, dy, tile_grid, objects):
-        def canMoveInDirection(rect):
-            tile_size = tile_grid[0][0].image.get_width()
-            left_tile = rect.left // tile_size
-            right_tile = rect.right // tile_size
-            top_tile = rect.top // tile_size
-            bottom_tile = rect.bottom // tile_size
-
-            # clamp tile indices to grid bounds
-            max_y = len(tile_grid) - 1
-            max_x = len(tile_grid[0]) - 1
-            left_tile = max(0, min(left_tile, max_x))
-            right_tile = max(0, min(right_tile, max_x))
-            top_tile = max(0, min(top_tile, max_y))
-            bottom_tile = max(0, min(bottom_tile, max_y))
-
-            # check collision for tiles
-            for y in range(top_tile, bottom_tile + 1):
-                for x in range(left_tile, right_tile + 1):
-                    if not tile_grid[y][x].walkable:
-                        return False
-                    
-            # check collision for objects
-            for obj in objects:
-                if hasattr(obj, "collision_rect") and rect.colliderect(obj.collision_rect):
-                    return False
-
-            return True
-            
-        # update accumulators with new input
-        self.dx_acc += dx
-        self.dy_acc += dy
-
-        # diagonal movement
-        while abs(self.dx_acc) >= 1 and abs(self.dy_acc) >= 1:
-            step_x = 1 if self.dx_acc > 0 else -1
-            step_y = 1 if self.dy_acc > 0 else -1
-
-            new_rect = self.collision_rect.move(step_x, step_y)
-            if canMoveInDirection(new_rect):
-                self.rect.x += step_x
-                self.rect.y += step_y
-                self.collision_rect.x += step_x
-                self.collision_rect.y += step_y
-            else:
-                if canMoveInDirection(self.collision_rect.move(step_x, 0)):
-                    self.rect.x += step_x
-                    self.collision_rect.x += step_x
-                elif canMoveInDirection(self.collision_rect.move(0, step_y)):
-                    self.rect.y += step_y
-                    self.collision_rect.y += step_y
-            self.dx_acc -= step_x
-            self.dy_acc -= step_y
-
-        # horizontal movement only
-        while abs(self.dx_acc) >= 1 and abs(self.dy_acc) < 1:
-            step_x = 1 if self.dx_acc > 0 else -1
-            if canMoveInDirection(self.collision_rect.move(step_x, 0)):
-                self.rect.x += step_x
-                self.collision_rect.x += step_x
-            self.dx_acc -= step_x
-
-        # vertical movement only
-        while abs(self.dy_acc) >= 1 and abs(self.dx_acc) < 1:
-            step_y = 1 if self.dy_acc > 0 else -1
-            if canMoveInDirection(self.collision_rect.move(0, step_y)):
-                self.rect.y += step_y
-                self.collision_rect.y += step_y
-            self.dy_acc -= step_y
-
-    def draw(self, surface):
-        surface.blit(self.image, self.rect.topleft)
         
 class Inventory:
     def __init__(self, x = (settings.SCREEN_WIDTH - (640 * TILE_SIZE // TILE_SIZE)) // 2, y = (settings.SCREEN_HEIGHT - (384 * TILE_SIZE // TILE_SIZE)) // 2):
@@ -147,28 +39,55 @@ class Inventory:
         self.image = pygame.image.load(image_path).convert_alpha()
         self.image = pygame.transform.scale(self.image, (640 * TILE_SIZE // TILE_SIZE, 384 * TILE_SIZE // TILE_SIZE))
         self.rect = self.image.get_rect(topleft=(x, y))
+        self.font = pygame.font.SysFont(None, 20)
         
         self.open = False
         self.items = {}
         
-    def addItem(self, item_name, quantity=1):
+    def addItem(self, item_name, image):
         if item_name in self.items:
-            self.items[item_name] += quantity
+            self.items[item_name].quantity += 1
         else:
-            self.items[item_name] = quantity
+            self.items[item_name] = Item(item_name, image, 1)
             
-    def removeItem(self, item_name, quantity=1):
+    def removeItem(self, item_name, quantity):
         if item_name in self.items:
-            self.items[item_name] -= quantity
-            if self.items[item_name] <= 0:
+            self.items[item_name].quantity -= quantity
+            if self.items[item_name].quantity <= 0:
                 del self.items[item_name]
                 
-    def hasItem(self, item_name, quantity=1):
-        return self.items.get(item_name, 0) >= quantity
+    def hasItem(self, item_name, quantity):
+        return self.items.get(item_name) is not None and self.items[item_name].quantity >= quantity
     
     def draw(self, surface):
         if self.open:
             surface.blit(self.image, self.rect.topleft)
+            
+            cols = 7
+            rows = 4
+            slot_size = TILE_SIZE // 2
+            start_x = self.rect.x + (2.5 * slot_size)
+            start_y = self.rect.y + (1.5 * slot_size)
+
+            for i, item in enumerate(self.items.values()):
+                if i >= cols * rows:
+                    break
+                col = i % cols
+                row = i // cols
+                slot_x = start_x + col * slot_size
+                slot_y = int(start_y + row * slot_size)
+                
+                image = pygame.transform.scale(item.image, (TILE_SIZE // 2, TILE_SIZE // 2))
+                surface.blit(image, (slot_x, slot_y))
+                
+                qty_text = self.font.render(str(item.quantity), True, (255, 255, 255))
+                surface.blit(qty_text, (slot_x + slot_size - qty_text.get_width(), slot_y + slot_size - qty_text.get_height()))
+            
+class Item:
+    def __init__(self, name, image, quantity):
+        self.name = name
+        self.image = image
+        self.quantity = quantity
         
 class Object:
     def __init__(self, x, y, image):
@@ -194,7 +113,8 @@ class Tree(Object):
         )
         
 class ForegableObject(Object):
-    def __init__(self, x, y):
+    def __init__(self, x, y, name):
+        self.name = name
         image_path = os.path.join("assets", "rainbow_flowers.png")
         image = pygame.image.load(image_path).convert_alpha()
         image = pygame.transform.scale(image, (TILE_SIZE, TILE_SIZE))
@@ -260,6 +180,6 @@ class ObjectSpawner:
             y = random.randint(0, len(self.tile_grid[0]) * TILE_SIZE - TILE_SIZE)
 
             if self.is_area_free(x, y, TILE_SIZE, TILE_SIZE):
-                new_object = ForegableObject(x, y)
+                new_object = ForegableObject(x, y, "flower")
                 self.non_solid_objects.append(new_object)
                 break

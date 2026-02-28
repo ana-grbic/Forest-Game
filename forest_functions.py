@@ -34,14 +34,6 @@ def loadMap(map_file):
             tile.draw(background, x * TILE_SIZE, y * TILE_SIZE)
             
     return background, tile_grid
-
-def playerMove(player, tile_grid, objects):
-    if not player.inventory.open:
-        dx, dy = player.handleInput()
-        if dx and dy:
-            player.move(dx*0.7071, dy*0.7071, tile_grid, objects)
-        else:
-            player.move(dx, dy, tile_grid, objects)
         
 def drawObjectsandEntities(screen, player, camera, objects, non_solid_objects):
     for obj in non_solid_objects:
